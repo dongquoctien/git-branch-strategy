@@ -91,12 +91,19 @@ No other refusals. Targets like `develop`, `staging`, `release/*` are allowed �
 
 ### Step 2 — Pre-checks (minimal)
 
-Run:
+**Fetch first, on its own**, then read the ref — `origin/<target>` is only as fresh as the
+last fetch, and a parallel batch has no ordering guarantee, so a read can land on the
+pre-fetch ref and under-report what the PR carries:
+
+```bash
+git fetch origin <target>
+```
+
+Then run:
 ```bash
 git branch --show-current
 git status --porcelain
 git ls-remote --exit-code --heads origin <target>
-git fetch origin <target>
 git log origin/<target>..HEAD --oneline
 ```
 
