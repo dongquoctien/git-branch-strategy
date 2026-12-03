@@ -7,7 +7,7 @@
   },
   "metadata": {
     "description": "Internal Claude Code plugins for OhMyHotel engineering — git workflow, PR automation, release management, and SLA/incident management following the company Git Branch Strategy and SLA Policy.",
-    "version": "2.6.0"
+    "version": "2.7.0"
   },
   "plugins": [
     {
