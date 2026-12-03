@@ -39,13 +39,24 @@ Parse arguments from: $ARGUMENTS
 
 ### Step 1 — Inspect branch state
 
-Run in parallel:
+**Fetch first, on its own.** Every check below reads `origin/master`, and that ref is only
+as fresh as the last fetch. Run this one command and wait for it:
+
+```bash
+git fetch origin master
+```
+
+Never put the fetch in the same parallel batch as the commands that read `origin/master`:
+the batch has no ordering guarantee, so the reads can land on the pre-fetch ref and a
+branch that is behind master then measures as up to date. That turns the Step 2 gate into
+a no-op precisely when master has just moved — the case the gate exists for.
+
+Then run these in parallel:
 ```bash
 git branch --show-current
 git status --porcelain
 git log origin/master..HEAD --oneline
 git diff origin/master...HEAD --stat
-git fetch origin master
 git rev-list --count HEAD..origin/master
 ```
 
@@ -82,11 +93,30 @@ ls work/features/.progress/${JIRA_KEY_LC}.json 2>/dev/null
 - **Does not exist** → the change never ran the `be-*` pipeline. Build one now, do **not** skip the
   field and do **not** open the PR without it.
 
-**One exemption.** A caller may pass a SQL-migration exemption — `/omh-voc-migration` does, because
-a VOC migration is `.sql` files only, with no application code and no build to record. Then skip
-this step and write `- Pipeline progress: n/a — SQL migration only, no application code` under
-*Changed files / components* instead. Verify it before accepting: if the diff touches anything
-outside `migration/**` `.sql` files, the exemption does not hold and this step applies in full.
+**No exemption — a SQL-only migration records its review instead of a build.** When the diff is
+`.sql` files under `migration/**` and nothing else (`/omh-voc-migration` says so, and the diff is
+checked before it is believed), the file still has to exist: the change is graded on the Claude AI
+SQL Review of SOP §3, not on a build. Write it with `source: "sql-review"`, replacing `build` with
+a `sqlReview` block copied from the review the skill already produced:
+
+```json
+"sqlReview": {
+  "riskLevel": "Medium",
+  "indexUsed": "Yes",
+  "fullScan": "No",
+  "lockRisk": "Low",
+  "estimatedRows": 463,
+  "recommendation": "Safe to execute",
+  "heavyOp": false,
+  "idempotent": true,
+  "reviewedAt": "2026-10-19T09:28:00Z"
+}
+```
+
+Every value is copied from that review block, never re-judged here to fill the file in — the same
+rule as `build.result`. If the review has not been run yet, the PR is not ready: run it first. A
+diff that touches anything outside `migration/**` `.sql` is an ordinary change and takes
+`source: "manual"` with a real `build`.
 
 Also confirm `.progress/.lock` is **not** in the diff — it is a per-run lock, never committed. If
 it is, stop and tell the user to remove it from the commit.
@@ -143,13 +173,25 @@ AskUserQuestion:
 
 ### Step 2 — Verify rebase status
 
+Re-fetch before measuring. Step 1 may have run minutes ago, and master moves; a gate that
+reads a stale ref is worse than no gate, because it reports a pass.
+
 ```bash
+git fetch origin master
 git rev-list --count HEAD..origin/master
 ```
 
 - If count > 0 → branch is behind master. **Stop** and tell user:
   > "Branch is N commits behind master. Rebase first: `git rebase origin/master`, resolve conflicts, then re-run."
 - Do NOT auto-rebase (may have conflicts).
+
+**Use the two-dot form, `HEAD..origin/master`.** It counts the commits master has that
+this branch lacks — how far behind the branch is, which is what the gate asks. The
+three-dot form `HEAD...origin/master` counts the symmetric difference, so it includes this
+branch's own commits and is never 0 on a branch with work on it. Reading a three-dot count
+as "behind" blocks every PR; reading a stale two-dot count as 0 lets a behind branch
+through. Both failures are silent, so the command is written out here rather than left to
+recall.
 
 ### Step 3 — Fetch Jira ticket details
 
@@ -332,7 +374,7 @@ Template:
 
 ## Changed files / components
 - <service>: <components>
-- work/features/.progress/<jira-key>.json: pipeline progress (<pipeline|manual> source)
+- work/features/.progress/<jira-key>.json: pipeline progress (<pipeline|manual|sql-review> source)
 
 ## Jira
 <JIRA-KEY>: <ticket-summary-link>
