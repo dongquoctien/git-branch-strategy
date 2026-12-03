@@ -445,6 +445,57 @@ gh pr edit <pr-number> --add-label VOC
 (label `VOC` exists on `ohmyhotelco/oh-api`, color `F5A757`). On Bitbucket, apply the equivalent
 label/tag via the PR UI/API. Skip silently if no label was requested.
 
+### Step 7b — Request reviewers (master PRs only)
+
+**The standing reviewer list for a PR into `master`:**
+
+| GitHub login | Person |
+|---|---|
+| `thinhvpomh` | Joseph |
+| `calvin22-omh` | Calvin |
+| `tantm91` | Tan |
+| `longnk95` | Harry |
+
+```bash
+gh pr edit <pr-number> --add-reviewer thinhvpomh,calvin22-omh,tantm91,longnk95
+```
+
+**Only for `--base master`.** A PR into `develop` or `staging` is an intermediate step and does
+not carry this list — requesting four reviews on it is notification spam that trains people to
+ignore the real request. Skip Step 7b entirely for those targets.
+
+**Drop the PR author from the list before calling.** GitHub rejects a request for the author's
+own review, and `--add-reviewer` is **all-or-nothing**: one invalid login returns HTTP 422 and
+*nobody* gets added. Compare against the authenticated user and remove a match:
+
+```bash
+me=$(gh api user --jq .login)
+revs=$(printf '%s
+' thinhvpomh calvin22-omh tantm91 longnk95        | grep -vix "$me" | paste -sd, -)
+[ -n "$revs" ] && gh pr edit <pr-number> --add-reviewer "$revs"
+```
+
+This also keeps the command usable by anyone on the team, not only the list's non-members.
+
+**If the call fails, keep the PR and report it — never treat it as a failed PR.** Reviewers are
+requested *after* the PR exists, so a 422 or 404 costs nothing already done. Print which logins
+could not be added and why, and tell the user to add them by hand in the PR UI. The usual causes:
+
+- the login is not a collaborator on that repo (verify with
+  `gh api repos/<owner>/<repo>/collaborators/<login>/permission`)
+- the person left the team and the account no longer has access
+- the author was not filtered out
+
+Do **not** retry in a loop, and do **not** close or reopen the PR over a reviewer error.
+
+**Relation to `/omh-reviewers`.** That command picks reviewers *per PR* from a repo-level
+`.claude/omh-reviewers.yml` (Tech Lead + domain expert by changed path). The list here is a
+flat standing list and needs no config file — which matters, because no repo currently ships
+that YAML, so `/omh-reviewers` stops with *"No `.claude/omh-reviewers.yml` found."* Step 7b is
+what actually requests reviews today. Run `/omh-reviewers` afterwards when a repo does have the
+config and the PR needs a domain expert on top; it skips anyone already requested, so the two
+do not fight.
+
 ### Step 8 — Link PR back to Jira
 
 ```
@@ -462,6 +513,8 @@ Output:
 - **Title**: `<pr-title>`
 - **Risk**: Low / Medium / High
 - **PR URL**: `<url>`
+- **Reviewers requested**: `thinhvpomh`, `calvin22-omh`, `tantm91`, `longnk95` (master only; author
+  excluded) — list any that could not be added
 - **Reviewers needed**: 2 approvals (must include Tech Lead) for master; 1 for hotfix
 - **CI gates**: Build, Unit tests ≥70%, Lint, SonarQube — all must pass before merge
 
