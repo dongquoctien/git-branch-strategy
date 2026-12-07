@@ -156,9 +156,16 @@ AskUserQuestion:
 
 ### Step 7 — Request reviews
 
-**GitHub**:
+**GitHub** — POST through the API, never `gh pr edit --add-reviewer`. That command exits 0
+and requests nobody when a login is not a collaborator (verified 2026-12-07), so a failure
+looks identical to success. Request, then read the list back:
+
 ```bash
-gh pr edit <N> --add-reviewer <user-1>,<user-2>
+R=<owner>/<repo>; N=<pr-number>
+gh api -X POST "repos/$R/pulls/$N/requested_reviewers" \
+  -f 'reviewers[]=<user-1>' -f 'reviewers[]=<user-2>'
+
+gh api "repos/$R/pulls/$N/requested_reviewers" --jq '[.users[].login]|sort|join(",")'
 ```
 
 **Bitbucket**:
@@ -169,7 +176,10 @@ mcp__bitbucket__updatePullRequest(
 )
 ```
 
-If request fails (invalid username, already requested, user is author) → surface error and skip that user.
+**Judge the result by the readback, not the exit code.** The POST is all-or-nothing: one
+rejected login returns HTTP 422 and nobody is added. Drop the PR author first
+(`gh api user --jq .login`), and if the readback still misses someone, name the missing
+logins and tell the user to add them by hand — do not report them as requested.
 
 ### Step 8 — Notify (optional)
 
