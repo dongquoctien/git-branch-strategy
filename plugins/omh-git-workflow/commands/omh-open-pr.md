@@ -457,36 +457,68 @@ label/tag via the PR UI/API. Skip silently if no label was requested.
 | `longnk95` | Harry |
 
 ```bash
-gh pr edit <pr-number> --add-reviewer thinhvpomh,calvin22-omh,tantm91,longnk95
+gh api -X POST "repos/<owner>/<repo>/pulls/<pr-number>/requested_reviewers" \
+  -f 'reviewers[]=thinhvpomh' -f 'reviewers[]=calvin22-omh' \
+  -f 'reviewers[]=tantm91'    -f 'reviewers[]=longnk95'
 ```
+
+**Do not use `gh pr edit --add-reviewer` — it hides failure.** Verified 2026-12-07: given a
+login that is not a collaborator, `gh pr edit` prints the PR URL, **exits 0, and requests
+nobody**. The same request through `gh api` returns the real error:
+
+```
+422 Reviews may only be requested from collaborators.
+```
+
+A step that reports success while the reviewer list stays empty is worse than one that
+errors — it is how a master PR sits for days with nobody assigned to look at it.
 
 **Only for `--base master`.** A PR into `develop` or `staging` is an intermediate step and does
 not carry this list — requesting four reviews on it is notification spam that trains people to
 ignore the real request. Skip Step 7b entirely for those targets.
 
-**Drop the PR author from the list before calling.** GitHub rejects a request for the author's
-own review, and `--add-reviewer` is **all-or-nothing**: one invalid login returns HTTP 422 and
-*nobody* gets added. Compare against the authenticated user and remove a match:
+**Drop the PR author from the list before calling.** GitHub rejects a request for the
+author's own review, and the POST is **all-or-nothing**: one rejected login returns HTTP 422
+and *nobody* gets added. Compare against the authenticated user and remove a match:
 
 ```bash
+R=<owner>/<repo>; N=<pr-number>
 me=$(gh api user --jq .login)
-revs=$(printf '%s
-' thinhvpomh calvin22-omh tantm91 longnk95        | grep -vix "$me" | paste -sd, -)
-[ -n "$revs" ] && gh pr edit <pr-number> --add-reviewer "$revs"
+want=$(printf '%s
+' thinhvpomh calvin22-omh tantm91 longnk95 | grep -vix "$me" | sort)
+args=$(printf -- "-f reviewers[]=%s " $want)
+[ -n "$want" ] && gh api -X POST "repos/$R/pulls/$N/requested_reviewers" $args >/dev/null
 ```
 
 This also keeps the command usable by anyone on the team, not only the list's non-members.
 
-**If the call fails, keep the PR and report it — never treat it as a failed PR.** Reviewers are
-requested *after* the PR exists, so a 422 or 404 costs nothing already done. Print which logins
-could not be added and why, and tell the user to add them by hand in the PR UI. The usual causes:
+**Always verify by reading the list back.** The POST response is not proof on its own. Read
+the stored list and compare it against what you meant to request:
 
-- the login is not a collaborator on that repo (verify with
-  `gh api repos/<owner>/<repo>/collaborators/<login>/permission`)
+```bash
+got=$(gh api "repos/$R/pulls/$N/requested_reviewers" --jq '[.users[].login]|sort|join(",")')
+exp=$(printf '%s
+' $want | sort | paste -sd, -)
+if [ "$got" = "$exp" ]; then echo "reviewers OK: $got"
+else echo "MISMATCH  want=$exp  got=$got"; fi
+```
+
+**Report the readback, never the exit code.** In the Step 9 report print the logins the
+readback actually returned. On a mismatch, say which logins are missing and that they must be
+added by hand in the PR UI — do not claim the reviewers were requested.
+
+**Keep the PR on any reviewer error.** Reviewers are requested *after* the PR exists, so a 422
+or 404 costs nothing already done. Do **not** retry in a loop, and do **not** close or reopen
+the PR over a reviewer error. The usual causes:
+
+- the login is not a collaborator on that repo (check with
+  `gh api repos/$R/collaborators/<login>/permission`)
 - the person left the team and the account no longer has access
 - the author was not filtered out
 
-Do **not** retry in a loop, and do **not** close or reopen the PR over a reviewer error.
+As of 2026-12-07 all four logins hold `write` or `admin` on `ohmyhotelco/oh-api`, `oh-admin`
+and `ohmyhotel-partners`, so a 422 on one of those repos means the list itself has gone stale
+— report that rather than working around it.
 
 **Relation to `/omh-reviewers`.** That command picks reviewers *per PR* from a repo-level
 `.claude/omh-reviewers.yml` (Tech Lead + domain expert by changed path). The list here is a
@@ -513,8 +545,9 @@ Output:
 - **Title**: `<pr-title>`
 - **Risk**: Low / Medium / High
 - **PR URL**: `<url>`
-- **Reviewers requested**: `thinhvpomh`, `calvin22-omh`, `tantm91`, `longnk95` (master only; author
-  excluded) — list any that could not be added
+- **Reviewers requested**: the logins the Step 7b **readback** returned, not the list you sent
+  (master only; author excluded). If the readback did not match, print the missing logins and
+  say they must be added by hand — never report the intended list as if it succeeded
 - **Reviewers needed**: 2 approvals (must include Tech Lead) for master; 1 for hotfix
 - **CI gates**: Build, Unit tests ≥70%, Lint, SonarQube — all must pass before merge
 
