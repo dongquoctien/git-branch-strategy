@@ -196,13 +196,16 @@ recall.
 ### Step 3 — Fetch Jira ticket details
 
 ```
-mcp__mcp-atlassian__jira_get_issue(issue_key=<extracted-key>)
+mcp__mcp-atlassian__jira_get_issue(issue_key=<extracted-key>,
+                                   fields='summary,issuetype,description,status,subtasks')
 ```
 
 Extract:
 - Summary (for PR title suggestion)
 - Issue type → maps to commit type: Bug → `fix`, Story/Task → `feat`, Improvement → `refactor`
 - Description (for PR summary context)
+- **Status** — decides whether the PR opens as a draft (Step 7). Ask for it explicitly: the
+  default field set of `jira_get_issue` does not reliably include it.
 
 If no Jira key in branch name or ticket not found → stop, ask user to provide ticket.
 
@@ -241,6 +244,22 @@ AskUserQuestion:
 ```
 
 Note: if user picks nothing / only "Other: none available" → flag the PR body as *"⚠️ Test evidence: pending — requires Tech Lead sign-off per §13"*. Never fabricate evidence.
+
+**Write the section with a line per environment.** `/tom-pr-post` checks for `## Test evidence`
+before it announces the PR, and the reviewers read the DEV/STG split to know how far the work
+got. Keep both lines even when one is empty — an absent line reads as forgotten, a `not yet`
+line reads as a fact:
+
+```markdown
+## Test evidence
+
+- **DEV**: <what was run and the result — unit test output, the manual steps, a CI link>
+- **STG**: <the QA round and its result, or `not yet — ticket is <Jira status>`>
+```
+
+The STG line and the draft decision come from the same fact, so they must agree: a PR opened as
+a draft (Step 6b) cannot claim a passed STG round, and `Ready for Prod` means the STG line says
+what QA verified. Never write a result QA has not posted.
 
 #### Step 4b — Embed screenshots (only if "Screenshots" was chosen)
 
@@ -413,6 +432,63 @@ git push -u origin <branch-name>
 - If branch already pushed and diverged → ask user. Do NOT auto force-push.
 - If up-to-date → skip push, proceed.
 
+### Step 6b — Draft or ready for review? (master PRs only)
+
+**A PR into `master` opens as a draft until QA has signed the ticket off on STG.** The Jira
+status is the signal:
+
+| Jira status | PR opens as |
+|---|---|
+| `Ready for Prod`, `Deployed in Prod`, `Done`, `Closed` | **ready for review** |
+| anything earlier — `In progress`, `Merged`, `IN REVIEW` | **draft** (`--draft`) |
+
+`IN REVIEW` is **not** sign-off: it covers both the Dev QA round and the Stg QA round, and QA
+can still send the work back. Only `Ready for Prod` means the STG test passed. Compare status
+names **case-insensitively** — ELS returns `IN REVIEW` in capitals while the workflow
+documents it as `In review`, and never branch on `statusCategory`: `Ready for Prod` sits in
+the `In Progress` category, not `Done` (both verified on ELS 2026-12-07).
+
+**Why draft and not just a note:** a draft cannot be merged and does not sit in a reviewer's
+queue. Opening a reviewable PR before STG passes asks four people to read code that QA may
+still reject, and the cost lands on them, not on the author.
+
+**Exception — VOC and data-only PRs open ready for review.** Those change data or
+configuration rather than product behaviour, so there is no STG QA round to wait for. Treat a
+PR as VOC when **either** holds:
+
+- the title starts with `VOC(` — e.g. `VOC(ELS-5055): Shorten booking …`
+- the `VOC` label was requested for it (Step 7)
+
+```bash
+# Lower-case the status first: a per-pattern [Rr] class misses FOR in "READY FOR PROD".
+s=$(printf '%s' "$jira_status" | tr '[:upper:]' '[:lower:]')
+case "$title" in
+  VOC'('*) draft="" ;;                                   # VOC: ready for review
+  *) case "$s" in
+       "ready for prod"|"deployed in prod"|done|closed) draft="" ;;
+       *) draft="--draft" ;;
+     esac ;;
+esac
+```
+
+**Only for `--base master`.** A PR into `develop` or `staging` is an intermediate step and is
+never drafted by this rule.
+
+**Say which it was and why in the Step 9 report** — `draft (ELS-1234 is IN REVIEW)` or
+`ready for review (ELS-1234 is Ready for Prod)`. A draft with no stated reason reads as a
+mistake and someone will flip it.
+
+**Flipping it later.** When QA moves the ticket to `Ready for Prod`, the PR does not follow by
+itself:
+
+```bash
+gh pr ready <pr-number>            # draft  -> ready for review
+gh pr ready <pr-number> --undo     # ready  -> draft
+```
+
+Read the state back — `gh pr view <n> --json isDraft` — and report what it actually says, not
+the exit code (same reason as Step 7b).
+
 ### Step 7 — Create the PR
 
 **Detect remote** (Bitbucket vs GitHub) from `git remote get-url origin`:
@@ -431,11 +507,15 @@ mcp__bitbucket__createPullRequest(
 
 **GitHub:**
 ```bash
-gh pr create --base <target> --head <branch> --title "<title>" --body "$(cat <<'EOF'
+gh pr create $draft --base <target> --head <branch> --title "<title>" --body "$(cat <<'EOF'
 <body>
 EOF
 )"
 ```
+
+`$draft` is `--draft` or empty, from Step 6b. On **Bitbucket** there is no draft flag: open the
+PR normally and say in the Step 9 report that the ticket has not passed STG QA yet, so the
+reviewers know not to merge it.
 
 **Apply PR labels (if any were requested by the caller):** e.g. for a VOC / data-migration PR add
 the `VOC` label right after creation —
@@ -545,6 +625,8 @@ Output:
 - **Title**: `<pr-title>`
 - **Risk**: Low / Medium / High
 - **PR URL**: `<url>`
+- **Draft state**: `draft` / `ready for review`, with the reason — the Jira status it was read
+  from, or `VOC` for the exception (master only; from the `isDraft` readback, not the exit code)
 - **Reviewers requested**: the logins the Step 7b **readback** returned, not the list you sent
   (master only; author excluded). If the readback did not match, print the missing logins and
   say they must be added by hand — never report the intended list as if it succeeded
