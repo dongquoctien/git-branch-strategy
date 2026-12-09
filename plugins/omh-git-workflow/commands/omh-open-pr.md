@@ -21,7 +21,7 @@ Parse arguments from: $ARGUMENTS
 | Test evidence | Always | Screenshots, test output, or manual steps |
 | Risk level | Always | Low / Medium / High |
 | Jira ticket(s) | Always | Linked ticket — PR blocks without it |
-| Rebase confirmation | Always | Branch must be rebased onto latest master |
+| Rebase confirmation | Always | Rebased onto latest master; record the **master SHA** measured against, not just a date (Step 2) |
 | Pipeline progress file | Always | `work/features/.progress/<jira-key>.json` committed on the branch — see Step 1b |
 | Rollback plan | High risk only | Required when risk = High |
 | Migration notes | DB/infra only | For schema/index/infra changes |
@@ -192,6 +192,45 @@ branch's own commits and is never 0 on a branch with work on it. Reading a three
 as "behind" blocks every PR; reading a stale two-dot count as 0 lets a behind branch
 through. Both failures are silent, so the command is written out here rather than left to
 recall.
+
+**Record the master SHA you measured against, not just the date.** A date cannot be checked;
+a SHA can. Put it in the `## Rebase confirmation` section of the body:
+
+```bash
+printf 'Rebased onto `origin/master` `%s` (%s), 0 commits behind at that point.\n' \
+  "$(git rev-parse --short origin/master)" "$(date +%Y-%m-%d)"
+```
+
+**That line is a snapshot and it goes stale.** It records the branch at the moment the PR was
+opened; master keeps moving and nothing updates the text. Verified on
+`ohmyhotelco/oh-api#2119` (2026-12-09): the body read *"Rebased on `origin/master`
+`d36d7d471d` (2026-12-07)"* while the branch was **52 commits behind** — that SHA was no
+longer master. A reviewer reading the body would believe the branch was current. So:
+
+- never treat the line in an existing body as evidence — **measure again** with
+  `git rev-list --count`
+- **re-running this command on a branch whose PR is already open**: measure, and when the
+  count is now > 0, stop exactly as for a new PR, then rewrite the section with the fresh SHA
+  after the rebase. Do not leave the old line in place next to new commits
+
+**GitHub will not catch this for you.** The `branch-master` ruleset on `ohmyhotelco/oh-api`
+(active, read 2026-12-09) enforces reviews and code-owner approval but carries **no
+`required_status_checks`**, so there is no strict up-to-date requirement: `#2119` at 52
+commits behind and `#1043` at 1471 behind both report `mergeStateStatus=CLEAN` and
+`mergeable=MERGEABLE`, i.e. mergeable as they stand. This gate is the only thing stopping a
+stale merge, which is why it is not optional.
+
+**A clean `git merge-tree` is not proof the rebase is unnecessary.** On `#2119` merge-tree
+reported no textual conflict, yet both sides had modified the same four files
+(`web-api/.../application-test.yml`, three `application-localtest.yml`). Config merged
+without a marker can still be wrong at runtime, and that only shows up on STG. Report such
+overlaps rather than using them to argue the branch is fine:
+
+```bash
+base=$(git merge-base HEAD origin/master)
+comm -12 <(git diff --name-only $base HEAD | sort) \
+         <(git diff --name-only $base origin/master | sort)
+```
 
 ### Step 3 — Fetch Jira ticket details
 
@@ -405,7 +444,7 @@ Template:
 <Low | Medium | High> — <justification>
 
 ## Rebase confirmation
-✅ Branch rebased onto latest master as of <YYYY-MM-DD>
+Rebased onto `origin/master` `<short-sha>` (<YYYY-MM-DD>), 0 commits behind at that point.
 
 <!-- High-risk PRs only -->
 ## Rollback plan
