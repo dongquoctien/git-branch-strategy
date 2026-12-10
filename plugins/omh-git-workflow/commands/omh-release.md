@@ -1,3 +1,8 @@
+---
+description: "Create a release branch and tag for a PROD release (OMH Git Strategy §8)."
+argument-hint: "[version] [description]"
+disable-model-invocation: true
+---
 # Create Release (OMH Git Strategy §8)
 
 **Usage**: `/omh-release [version] [description]`

@@ -1,3 +1,7 @@
+---
+description: "Turn a VOC SQL fix into a validated migration and open its PR to master (SOP SQL Validation §1–§6)."
+argument-hint: "<JIRA-KEY> [repo-path]"
+---
 # VOC SQL Migration → PR to master (SOP SQL Validation §1–§6)
 
 **Usage**: `/omh-voc-migration <JIRA-KEY> [repo-path]`

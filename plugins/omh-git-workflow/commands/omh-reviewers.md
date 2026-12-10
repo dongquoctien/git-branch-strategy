@@ -1,3 +1,7 @@
+---
+description: "Request the standing reviewers on a pull request and verify them by reading the list back (OMH Git Strategy §15)."
+argument-hint: "[pr-number]"
+---
 # Assign Reviewers (OMH Git Strategy §15 Tech Lead Policy)
 
 **Usage**: `/omh-reviewers [pr-number]`

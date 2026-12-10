@@ -1,3 +1,7 @@
+---
+description: "Fix the blockers that /omh-check-pr reported on a pull request (OMH Git Strategy §13, §15)."
+argument-hint: "[pr-number-or-url]"
+---
 # Fix PR Blockers (OMH Git Strategy §13, §15)
 
 **Usage**: `/omh-fix-pr [pr-number-or-url]`

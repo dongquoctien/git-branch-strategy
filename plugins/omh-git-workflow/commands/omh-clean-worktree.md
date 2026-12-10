@@ -1,3 +1,7 @@
+---
+description: "Remove a finished git worktree and its local branch safely (OMH Git Strategy §12)."
+argument-hint: "[worktree-path-or-branch]"
+---
 # Clean Up Worktrees (OMH Git Strategy §12)
 
 **Usage**: `/omh-clean-worktree [worktree-path-or-branch]`

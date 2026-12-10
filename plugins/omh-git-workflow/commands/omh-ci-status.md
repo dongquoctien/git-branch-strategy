@@ -1,3 +1,7 @@
+---
+description: "Show the CI status of a pull request or branch and what is blocking it (OMH Git Strategy §15)."
+argument-hint: "[pr-number-or-branch]"
+---
 # CI Status Check (OMH Git Strategy §15 CI Enforcement)
 
 **Usage**: `/omh-ci-status [pr-number-or-branch]`

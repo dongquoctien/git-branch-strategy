@@ -1,3 +1,7 @@
+---
+description: "Squash a work branch's commits into one before merge (OMH Git Strategy §16)."
+argument-hint: "[message]"
+---
 # Squash Branch Commits (OMH Git Strategy §16)
 
 **Usage**: `/omh-squash [message]`

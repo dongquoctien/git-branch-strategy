@@ -1,3 +1,7 @@
+---
+description: "Open a pull request into a branch other than master, such as develop or staging (off-workflow escape hatch)."
+argument-hint: "<target-branch>"
+---
 # Open Pull Request to a Specified Branch (escape hatch, off-workflow)
 
 **Usage**: `/omh-open-pr-to <target-branch>`

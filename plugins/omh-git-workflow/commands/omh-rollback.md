@@ -1,3 +1,8 @@
+---
+description: "Roll PROD back to an earlier release tag (OMH Git Strategy §20, §21, §15)."
+argument-hint: "[target-tag]"
+disable-model-invocation: true
+---
 # Rollback Procedure (OMH Git Strategy §20, §21, §15)
 
 **Usage**: `/omh-rollback [target-tag]`

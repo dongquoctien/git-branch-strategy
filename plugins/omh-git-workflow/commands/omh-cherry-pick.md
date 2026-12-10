@@ -1,3 +1,7 @@
+---
+description: "Cherry-pick a fix commit onto a release branch during staging (OMH Git Strategy §9, §15)."
+argument-hint: "[commit-sha] [release-branch]"
+---
 # Cherry-Pick to Release (OMH Git Strategy §9, §15)
 
 **Usage**: `/omh-cherry-pick [commit-sha] [release-branch]`

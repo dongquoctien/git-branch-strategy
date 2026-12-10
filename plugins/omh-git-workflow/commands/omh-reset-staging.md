@@ -1,3 +1,8 @@
+---
+description: "Reset the shared staging branch (OMH Git Strategy §7, §15)."
+argument-hint: "[mode] [extras]"
+disable-model-invocation: true
+---
 # Reset staging (OMH Git Strategy §7, §15)
 
 **Usage**: `/omh-reset-staging [mode] [extras]`
