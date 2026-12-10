@@ -1,3 +1,7 @@
+---
+description: "Sync the local develop or staging branch with the remote after a reset (OMH Git Strategy §6, §7)."
+argument-hint: "[branch]"
+---
 # Sync local develop / staging (OMH Git Strategy §6, §7)
 
 **Usage**: `/omh-sync-local [branch]`

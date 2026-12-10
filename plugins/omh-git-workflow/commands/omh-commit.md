@@ -1,3 +1,7 @@
+---
+description: "Create a Conventional Commit with the Jira key from the staged changes (OMH Git Strategy §14)."
+argument-hint: "[message hint]"
+---
 # Create Commit (OMH Git Strategy §14)
 
 **Usage**: `/omh-commit [message hint]`

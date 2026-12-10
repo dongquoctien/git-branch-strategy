@@ -1,3 +1,6 @@
+---
+description: "Show a dashboard of your branches, worktrees, open pull requests and their CI state."
+---
 # Status Dashboard (OMH Git Strategy — cross-reference)
 
 **Usage**: `/omh-status`

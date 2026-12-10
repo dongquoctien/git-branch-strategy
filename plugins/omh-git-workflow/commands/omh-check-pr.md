@@ -1,3 +1,7 @@
+---
+description: "Check whether a pull request is ready to merge: description, CI, reviewers, rebase on master, Jira link (OMH Git Strategy §13, §15)."
+argument-hint: "[pr-number-or-url]"
+---
 # Check PR readiness (OMH Git Strategy §13, §15)
 
 **Usage**: `/omh-check-pr [pr-number-or-url]`

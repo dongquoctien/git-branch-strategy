@@ -1,3 +1,7 @@
+---
+description: "Open a pull request to master: rebase on origin/master, request the standing reviewers, draft until the Jira ticket passes STG QA (OMH Git Strategy §13, §15)."
+argument-hint: "[target-branch]"
+---
 # Open Pull Request to master (OMH Git Strategy §13, §15)
 
 **Usage**: `/omh-open-pr [target-branch]`

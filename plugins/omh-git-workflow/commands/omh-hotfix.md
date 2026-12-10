@@ -1,3 +1,8 @@
+---
+description: "Run the hotfix flow for an urgent PROD fix: branch from master, PR, deploy, back-merge (OMH Git Strategy §10, §15)."
+argument-hint: "<JIRA-KEY> [short-description] [phase]"
+disable-model-invocation: true
+---
 # Hotfix Flow (OMH Git Strategy §10, §15)
 
 **Usage**: `/omh-hotfix <JIRA-KEY> [short-description] [phase]`

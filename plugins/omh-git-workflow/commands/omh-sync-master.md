@@ -1,3 +1,7 @@
+---
+description: "Bring a work branch up to date with master by rebase or merge (OMH Git Strategy §16)."
+argument-hint: "[strategy]"
+---
 # Sync Work Branch onto Master (OMH Git Strategy §16)
 
 **Usage**: `/omh-sync-master [strategy]`

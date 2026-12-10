@@ -1,3 +1,7 @@
+---
+description: "Reset the shared develop branch to master with a force-push (OMH Git Strategy §6, §15)."
+disable-model-invocation: true
+---
 # Reset develop to master (OMH Git Strategy §6, §15)
 
 **Usage**: `/omh-reset-develop`

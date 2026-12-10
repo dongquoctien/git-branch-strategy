@@ -1,3 +1,7 @@
+---
+description: "Delete a merged work branch locally and on the remote (OMH Git Strategy §12)."
+argument-hint: "[branch-name]"
+---
 # Delete Merged Branch (OMH Git Strategy §12)
 
 **Usage**: `/omh-delete-branch [branch-name]`

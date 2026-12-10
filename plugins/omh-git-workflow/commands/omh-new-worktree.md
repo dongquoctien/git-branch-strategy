@@ -1,3 +1,7 @@
+---
+description: "Create a work branch for a Jira ticket in its own git worktree (OMH Git Strategy §6, §11, §12)."
+argument-hint: "<JIRA-KEY> [description] [repo-hint]"
+---
 # Create Work Branch in a Worktree (OMH Git Strategy §6, §11, §12)
 
 **Usage**: `/omh-new-worktree <JIRA-KEY> [description] [repo-hint]`
