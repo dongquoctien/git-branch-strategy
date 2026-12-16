@@ -578,11 +578,14 @@ label/tag via the PR UI/API. Skip silently if no label was requested.
 | `calvin22-omh` | Calvin |
 | `tantm91` | Tan |
 | `longnk95` | Harry |
+| `dante-le` | Dante |
+| `omh-joo` | Joo |
 
 ```bash
 gh api -X POST "repos/<owner>/<repo>/pulls/<pr-number>/requested_reviewers" \
   -f 'reviewers[]=thinhvpomh' -f 'reviewers[]=calvin22-omh' \
-  -f 'reviewers[]=tantm91'    -f 'reviewers[]=longnk95'
+  -f 'reviewers[]=tantm91'    -f 'reviewers[]=longnk95'    \
+  -f 'reviewers[]=dante-le'   -f 'reviewers[]=omh-joo'
 ```
 
 **Do not use `gh pr edit --add-reviewer` — it hides failure.** Verified 2026-12-07: given a
@@ -597,7 +600,7 @@ A step that reports success while the reviewer list stays empty is worse than on
 errors — it is how a master PR sits for days with nobody assigned to look at it.
 
 **Only for `--base master`.** A PR into `develop` or `staging` is an intermediate step and does
-not carry this list — requesting four reviews on it is notification spam that trains people to
+not carry this list — requesting six reviews on it is notification spam that trains people to
 ignore the real request. Skip Step 7b entirely for those targets.
 
 **Drop the PR author from the list before calling.** GitHub rejects a request for the
@@ -608,7 +611,7 @@ and *nobody* gets added. Compare against the authenticated user and remove a mat
 R=<owner>/<repo>; N=<pr-number>
 me=$(gh api user --jq .login)
 want=$(printf '%s
-' thinhvpomh calvin22-omh tantm91 longnk95 | grep -vix "$me" | sort)
+' thinhvpomh calvin22-omh tantm91 longnk95 dante-le omh-joo | grep -vix "$me" | sort)
 args=$(printf -- "-f reviewers[]=%s " $want)
 [ -n "$want" ] && gh api -X POST "repos/$R/pulls/$N/requested_reviewers" $args >/dev/null
 ```
@@ -639,9 +642,10 @@ the PR over a reviewer error. The usual causes:
 - the person left the team and the account no longer has access
 - the author was not filtered out
 
-As of 2026-12-07 all four logins hold `write` or `admin` on `ohmyhotelco/oh-api`, `oh-admin`
-and `ohmyhotel-partners`, so a 422 on one of those repos means the list itself has gone stale
-— report that rather than working around it.
+As of 2026-12-16 all six logins are collaborators on `ohmyhotelco/oh-api`, `oh-admin`,
+`ohmyhotel-partners` and `ohmyhotel-api` (checked with
+`gh api -i repos/ohmyhotelco/<repo>/collaborators/<login>` → `204`), so a 422 on one of those
+repos means the list itself has gone stale — report that rather than working around it.
 
 **Relation to `/omh-reviewers`.** That command picks reviewers *per PR* from a repo-level
 `.claude/omh-reviewers.yml` (Tech Lead + domain expert by changed path). The list here is a
