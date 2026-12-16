@@ -238,7 +238,9 @@ If PR risk level = High (from body parse):
 
 - Do NOT request review from PR author (self-review not allowed)
 - Do NOT skip Tech Lead — all PRs to master need TL per §15
-- Do NOT request > 4 reviewers (review fatigue; keeps review focused)
+- Do NOT request more reviewers than the task needs (review fatigue; keeps review focused).
+  This is about a *per-PR* pick: the standing master list in `/omh-open-pr` §7b is six people
+  by team decision and is not capped by this rule.
 - Do NOT auto-approve on behalf of anyone
 - Do NOT merge — TL handles after approvals
 
