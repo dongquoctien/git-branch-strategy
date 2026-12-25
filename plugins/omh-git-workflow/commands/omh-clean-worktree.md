@@ -130,7 +130,22 @@ For each worktree:
 4. **The branch's own ticket commits landed** — every non-merge commit in `origin/master..<branch>` whose subject names a key must be on master by patch-id (`git cherry origin/master <branch>` marks it `-`) **or** by an identical subject. Look at what is left:
    - develop/staging-only adaptations — a test fitted to the other line's constructor, a progress-file note, "squashed for staging", a route exception that exists on develop only → obsolete, fine to delete
    - real code — a perf fix, a feature, a refactor → **keep** and report the subjects
-5. **Local-only commits** — `git rev-list <branch> --not --remotes --no-merges` that are not on master (patch-id or subject): if the subject is not on any remote branch either (`git log --remotes --format=%s`), **keep** — an old staging snapshot can hold the only copy of someone else's commits.
+5. **Every other commit has a copy somewhere else** — step 4 only looks at commits that name the key, but a branch can carry another ticket's work: a branch merged into another feature's base, a `-develop` copy cut from develop before a reset, an old staging snapshot. Check **every** non-merge commit not on master, and count a copy only if it survives this cleanup — the branch's **own** `origin/<branch>` does not count, because it is about to be deleted:
+   ```bash
+   B=<branch>
+   git log origin/master --no-merges --format=%s | sort -u > master-subjects.txt                 # once per run
+   git log --no-merges --format=%s --exclude="origin/$B" --exclude=origin/HEAD --remotes \
+     | sort -u > other-remote-subjects.txt                                                     # per branch
+   git cherry -v origin/master "$B" | awk '$1=="+"' | while read -r _ sha subj; do
+     grep -qxF -- "$subj" master-subjects.txt && continue                                      # landed under another sha
+     git branch -r --contains "$sha" | grep -vxE "  origin/($B|HEAD.*)" | grep -q . && continue  # on another remote branch as-is
+     grep -qxF -- "$subj" other-remote-subjects.txt && continue                                # on another remote branch, rebased
+     echo "ONLY COPY: ${sha:0:10} $subj"
+   done
+   ```
+   - nothing printed → no work is lost. If the commits that are not on master sit on another remote branch, say so in the report ("carries 300 ELS-5255 commits, all on `origin/ELS-5253-base`") so the user can see which branch the worktree really belonged to
+   - any `ONLY COPY` line → **keep** and list the subjects with their authors. An old staging snapshot can hold the only copy of someone else's commits. A commit squashed into master under another title still prints here, so before reporting, check whether its added lines are already on master (`git grep -qF -- "<line>" origin/master -- <file>` over the commit's added lines). Report "content on master" or "N/M lines on master" next to each one, so the user decides on facts
+   - `--exclude` takes `origin/<branch>`, **not** `refs/remotes/origin/<branch>`, when it applies to `--remotes`. The long form matches nothing, and git gives no error, so the branch's own remote is quietly counted as the copy and every commit passes
 6. **Clean worktree** — dirty → the Step 4 dirty question.
 
 Present: the count of candidates by group (develop / staging / feature), the kept worktrees with one reason each, then one bulk question.
@@ -218,6 +233,13 @@ The **latest** creation counts: a branch someone created and deleted a minute la
 
 **Interrupted run:** a `git worktree remove` cut off midway leaves a folder with **no `.git` file**. `git status` inside it then walks up and reports the *parent* repository's state — a false "dirty". Detect it with `[ ! -e "<wt_path>/.git" ]`: run `git worktree prune`, then delete the leftover folder (its content was committed when the run started), then finish the branch steps.
 
+**Deleted a branch that should have stayed?** Do this before `git gc` prunes the objects (by default an unreachable commit lasts about two weeks). The remote's last tip is in the activity log, and the commit is usually still in the local object store:
+```bash
+sha=$(gh api "repos/$REPO/activity?ref=refs/heads/<branch>&activity_type=branch_deletion&per_page=5" --jq 'sort_by(.timestamp) | last | .before')
+git cat-file -e "$sha^{commit}" && git branch "rescue/<branch>" "$sha"        # local safety ref first
+git push origin "$sha:refs/heads/<branch>"                                  # restore the remote, only if the user asks
+```
+
 **Prune stale entries** (always, at the end):
 ```bash
 git worktree prune
@@ -234,7 +256,7 @@ Totals first (worktrees removed, local deleted, remote deleted / kept / already 
 - **Branch local**: deleted / kept
 - **Branch remote**: deleted / kept (created by `<login>`) / kept (open PR #n) / already gone
 - **Why it qualified**: merged (merge-commit) / merged (squash) / ticket on master (PR #n)
-- **Kept by the by-ticket pass**: one reason each (ticket not on master, open master PR, real code not on master, only local copy of others' commits, live session)
+- **Kept by the by-ticket pass**: one reason each (ticket not on master, open master PR, real code not on master, a commit whose only copy is this branch (local or its own remote), live session)
 - **Reminder**: if older merged worktrees remain, note the §12 3-day cleanup window
 
 ---
@@ -249,6 +271,7 @@ Totals first (worktrees removed, local deleted, remote deleted / kept / already 
 - Do NOT remove an unmerged worktree by default — it must be named explicitly in `$ARGUMENTS` or pass the by-ticket checks, and still pass the dirty-tree confirmation
 - Do NOT delete a **remote** branch whose latest creator is someone else, or whose creator is unknown
 - Do NOT take a `MERGED` badge or a ticket key in a commit **body** as proof that work is on master
+- Do NOT count the branch's own `origin/<branch>` as the "other copy" of its commits when that remote is about to be deleted too
 - Do NOT remove the worktree of a ticket another live session is working on, or a worktree outside the repo's worktree folders, by default
 
 ---
