@@ -429,10 +429,38 @@ Handle the sub-flows:
 - **Change risk or add plan** → `AskUserQuestion` with options `["Risk level", "Rollback plan", "Migration notes", "All of these"]`
 - Always re-show preview and re-prompt until user picks "Create as shown" or "Cancel"
 
+**Length budget — a long body makes the review worse, not better.** Measured on two real
+PRs in these repos: the longer body (6406 characters over 8 sections) drew five findings
+from the reviewer's AI and **three were "deferred"** — one of them restating a risk the
+body's own Rollback plan had already explained at length. The shorter body (3945
+characters) covered a bigger change and drew none. Writing it long did not prevent the
+finding; it produced one. Reviewers skim, and a bot scores the diff whatever the prose says.
+
+| Section | Budget | Rule |
+|---|---|---|
+| Summary | **≤ 600 chars** | What broke, the number that proves it, what this changes. No history |
+| Changed files | **≤ 500** | One line per file: `path` — the change in a clause, not a sentence |
+| Jira | 1 line | |
+| Test evidence | **≤ 400** | The result, not the procedure |
+| Risk level | **≤ 200** | `<Low\|Medium\|High> — <one clause>` |
+| Rebase confirmation | 1 line | |
+| Rollback plan | **≤ 300, high-risk only** | **One paragraph, no numbered steps.** Name the target build and the one thing that must not happen |
+| **Whole body** | **≤ 2500 chars** | Over budget → cut, do not reword |
+
+**What never goes in the body:** notes aimed at people rebasing other branches, a decision
+log, the reasoning that led to the approach, or anything a reviewer cannot act on in this
+PR. In the measured case, 775 characters went on two sibling branches that had no PR open —
+the reviewers could do nothing with it. Put that in a PR comment after opening, or on the
+ticket.
+
+**Before creating, count it:** `python -c "import sys;b=sys.stdin.read();print(len(b))"` on
+the body. Over 2500 → say which section is over and cut it; never ask the user to approve a
+body that is over budget.
+
 Template:
 ```markdown
 ## Summary
-<2–5 sentences>
+<2–4 sentences, ≤600 chars>
 
 ## Changed files / components
 - <service>: <components>
@@ -452,7 +480,7 @@ Rebased onto `origin/master` `<short-sha>` (<YYYY-MM-DD>), 0 commits behind at t
 
 <!-- High-risk PRs only -->
 ## Rollback plan
-<how to revert>
+<one paragraph, ≤300 chars: the rollback target build, and the one thing that must not happen>
 
 <!-- DB/infra changes only -->
 ## Migration notes
