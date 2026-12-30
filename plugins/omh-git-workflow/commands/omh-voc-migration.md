@@ -1,17 +1,21 @@
 ---
 description: "Turn a VOC SQL fix into a validated migration and open its PR to master (SOP SQL Validation §1–§6)."
-argument-hint: "<JIRA-KEY> [repo-path]"
+argument-hint: "<JIRA-KEY>... [repo-path]  (ELS or BTBS keys)"
 ---
 # VOC SQL Migration → PR to master (SOP SQL Validation §1–§6)
 
-**Usage**: `/omh-voc-migration <JIRA-KEY> [repo-path]`
+**Usage**: `/omh-voc-migration <JIRA-KEY>... [repo-path]`
 
 Examples:
 - `/omh-voc-migration ELS-2093` — pull SQL from the ticket's comments, scaffold a migration script, open the PR
 - `/omh-voc-migration ELS-2093 D:\Code\oh-api` — point at a specific local clone
+- `/omh-voc-migration BTBS-1908` — a Support request with no ELS ticket: work on the BTBS ticket itself
+- `/omh-voc-migration BTBS-1908 BTBS-1894 BTBS-1893` — several requests handled in one PR
 
 Parse arguments from: $ARGUMENTS
-- First token matching `^[A-Z]+-[0-9]+$` (or a Jira URL containing one) → **jira_key**
+- Every token matching `^[A-Z]+-[0-9]+$` (or a Jira URL containing one) → **jira_keys**, in the order
+  given. ELS (Product) and BTBS (Support) keys are both accepted; Step 0a decides which one is the
+  working ticket.
 - A filesystem path or repo name → **repo_path** (default `D:\Code\oh-api`)
 
 This skill turns a VOC / data-fix request into a **reviewed, rollback-able SQL migration script** committed under the backend's `migration/` folder and opened as a PR to `master` — the only sanctioned path to running data-mutating SQL on Production (SOP §2). It performs the **Claude AI SQL Review** (SOP §3) itself and seeds the **Production Approval Checklist** (SOP §6) into the PR. It does **not** execute SQL anywhere. A VOC that only asks to check logs or history is answered with attached, masked log evidence instead (Step 1b).
@@ -22,6 +26,10 @@ This skill turns a VOC / data-fix request into a **reviewed, rollback-able SQL m
 
 - **Work on the ticket you were given (company rule, updated 2026-08-28)**: VOC work is **no longer** split into a separate Subtask — do **NOT** create one. Whatever key is passed is the working ticket, parent-level (Task, **VOC**, Bug, Story, Hotfix) or an older Subtask. On it, **backfill only the empty** schedule fields (Step 0): Start date = today; Due date + Stg release date = parent's Stg release date if there is a parent with one, else Medium (start + 1–2 days); Estimated duration in **days** (1 day = 8 h, so 1 h = 0.125). Never overwrite a value that is already set. Then post the **Rule 1 `My understanding:` comment** on the working ticket (Communication Guideline v0.2, 2026-10-08 — Jira blocks In Progress without it), and only then move the chain to **In Progress** — the working ticket (ELS transition **21**), the parent if the ticket is an older Subtask, and the original BTBS if cloned (transition **2**); skip any already started.
 - **Read the linked BTBS source ticket (Step 1)**: an ELS VOC is usually a summary and often has **no attachments** — the room/promotion/booking code spreadsheets and the requester's original wording live on the **BTBS** issue, linked via **`Blocks`** (outward `blocks`) or **`Cloners`** (outward `clones`). Never write SQL against codes from a file you have not opened.
+- **A VOC can start from BTBS (2026-12-30)**: Planning does not always open an ELS ticket. When given a BTBS key, use the ELS ticket that blocks it if there is one; if there is none, work on the BTBS ticket itself. **Do not create an ELS ticket just to have one** (Step 0a).
+- **The BTBS request defines the change**: script exactly what the requester asked on the BTBS ticket, from its attached file. "Issue billing" → billing only; "change payment method and issue billing" → both. An ELS description is a summary and may propose a different fix. ELS-5647 asked to move 6 vendor payment condition dates, while its three BTBS tickets only asked for billing. When the two differ, follow the BTBS request, confirm with the user if unsure, and say on the ELS ticket why its approach was not used.
+- **Prefer the narrowest change**: change the rows named in the request file (bookings, a billing), not a shared setting that every booking in a period reads (vendor payment condition, contract, rate plan). A back-dated setting re-applies to bookings nobody asked about, and it bypasses the screen guard that blocks it.
+- **Leave out a step that is already done**: before scripting a flip, check whether the rows already hold the requested value. Ops often change the payment method in ELLIS first. If they already do, drop that step and record it in the script header, so the script only does what is still missing (ELS-4599, ELS-5647).
 - Applies to Production-mutating SQL: `UPDATE` / `DELETE` / bulk `INSERT` / `ALTER TABLE` / data-migration / VOC scripts (SOP §1)
 - **Prerequisites (SOP §2)**: a Jira ticket, committed to Git, PR approved, **merged to master before any execution**, following the Git Strategy. Direct PROD execution outside the Git process is **prohibited**.
 - **Step 1 — Claude AI SQL Review (SOP §3)**: review Full-Table-Scan / Missing-Index / Lock / Estimated-Impact / Recommendations, and the review block **must be attached to the PR**.
@@ -51,6 +59,25 @@ This skill turns a VOC / data-fix request into a **reviewed, rollback-able SQL m
 ---
 
 ## Workflow
+
+### Step 0a — Resolve the working ticket (ELS or BTBS)
+
+Fetch every key with `jira_get_issue(<key>, fields="summary,issuetype,status,issuelinks,attachment")`,
+then pick the **working ticket**: the one that carries the PR key, the start comment and the result.
+
+| Keys given | Working ticket | Sources |
+|---|---|---|
+| An ELS key | that ELS ticket | the BTBS ticket(s) it blocks or clones (Step 1) |
+| BTBS key(s), all blocked by the **same** ELS ticket (inward `is blocked by` / `is cloned by`) | that ELS ticket | every BTBS key. ELS-5647 groups BTBS-1908, 1894 and 1893 |
+| BTBS key(s) with **no** linked ELS ticket | the **first** BTBS key | every BTBS key; the PR title lists the others |
+| BTBS keys blocked by **different** ELS tickets | stop; one run per ELS ticket | — |
+
+When the working ticket is a **BTBS** ticket:
+
+- **Skip the schedule fields (Step 0, item 2).** BTBS has no Start / Stg release / Estimated duration fields. Say so in the report.
+- The start comment and the transitions go on the BTBS ticket: **IN PROGRESS = 2**, and later **Done = 41**.
+- Name everything after it. Branch `BTBS-1908-voc-<desc>`, folder `YYYYMMDD-BTBS-1908-<desc>`, progress file `btbs-1908.json`, PR title `VOC(BTBS-1908): …`.
+- `/omh-open-pr` reads the key from the branch name, so a BTBS key works there unchanged.
 
 ### Step 0 — Prepare the ticket (schedule fields + status)
 
@@ -114,16 +141,17 @@ older Subtask created back when the subtask rule applied. Either way, work on it
 5. **Move the chain to In Progress — THIS is the moment status changes.** Status is deliberately NOT
    touched at clone time (`[[jira-clone-btbs-els]]` leaves everything in To Do). It moves only now,
    because a *doing / voc / create-script* command was issued. Transition every not-yet-started
-   ticket in the chain: the **working ticket** and the **source BTBS** it came from, found in
+   ticket in the chain: the **working ticket** and **every source BTBS** it came from (there can be
+   several, Step 0a), found in
    `issuelinks` under either **`Blocks`** (outward `blocks`) or **`Cloners`** (outward `clones`) —
    see Step 1 for the lookup. If the working
    ticket is an older Subtask, also transition its **parent** if it has not started. Transition IDs
    differ per board: **ELS "In Progress" = 21**, **BTBS "IN PROGRESS" = 2** — fetch with
    `jira_get_transitions` if unsure. Skip any already In Progress or further along.
 
-6. **The branch, commit and PR reference `jira_key`** for the `VOC(<jira_key>):` title and the
-   migration folder. If the working ticket is an older Subtask, use its **parent** key for the PR
-   title instead, so the PR still points at the parent-level issue.
+6. **The branch, commit and PR reference the working ticket's key** (Step 0a — ELS or BTBS) for the
+   `VOC(<key>):` title and the migration folder. If the working ticket is an older Subtask, use its
+   **parent** key for the PR title instead, so the PR still points at the parent-level issue.
 
 ### Step 1 — Load the ticket & collect SQL
 
@@ -152,10 +180,27 @@ Then fetch it — `jira_get_issue(<BTBS-KEY>, fields="summary,description,attach
 - **comments** — clarifications and follow-up corrections agreed with the requester
 
 Download an attachment you need with `jira_download_attachments(<BTBS-KEY>)`, or read a spreadsheet's
-codes directly. **Never invent codes** that are only present in an attachment you have not opened — if
+codes directly. That tool returns the file as base64 only. Decode it into a new, empty scratch folder
+and read it with `python -I` and openpyxl. **Never invent codes** that are only present in an attachment you have not opened — if
 a needed file cannot be read, stop and say so rather than guessing.
 
-If the ELS ticket has no BTBS link and no SQL, treat it as under-specified: ask the user before
+**One script per request file.** Several BTBS tickets, or one ticket with several files, become
+numbered scripts `01_…`, `02_…`, each with its own `_verify.sql` and an explicit run order. One ticket
+can also carry two different lists, for example a change-method file and a billing file. The change
+file decides which rows are flipped and the billing file decides what goes on the billing, and they
+can differ: BTBS-1893 had 9 bookings to flip and 8 to bill.
+
+**Known shapes** — reuse the committed precedent rather than inventing a new script:
+
+| Request | Precedent in `migration/` |
+|---|---|
+| Change payment method, then issue vendor billing | `20261016-ELS-4113-pandanus-postpay-cash-billing` |
+| Issue vendor billing only, or bookings already flipped | `20261130-ELS-4599-pandanus-billing`; three files at once: ELS-5647 (oh-api PR #2536) |
+
+A billing import that fails with "Contact the person in charge" is answered by issuing the billing
+from the file. Do not move the vendor payment condition dates to fix it (ELS-5647).
+
+If the working ticket has no source file and no SQL, treat it as under-specified: ask the user before
 generating anything.
 
 Present what was found and how to split it:
@@ -353,11 +398,12 @@ AskUserQuestion:
 ### Step 6 — Report
 
 Print:
-- **Ticket**: `<jira_key>` — `<summary>`
-- **Schedule fields**: which of Start date / Due date / Stg release date / Estimated duration were empty and got filled this run — or "already set, unchanged" when nothing needed backfilling
+- **Working ticket**: `<key>` — `<summary>`, and how Step 0a chose it (ELS given / ELS blocking the BTBS ticket(s) / BTBS with no ELS)
+- **Schedule fields**: which of Start date / Due date / Stg release date / Estimated duration were empty and got filled this run — or "already set, unchanged", or "skipped — BTBS has no schedule fields"
 - **Status**: which tickets were transitioned to In Progress (working ticket / parent / original BTBS), or "already started"
 - **Rule 1 comment**: posted on `<jira_key>` (comment id), or "already present" — this is what unblocks In Progress
-- **Source BTBS**: `<BTBS-KEY>` and which of its attachments/comments the SQL was built from — or "none linked"
+- **Source BTBS**: every `<BTBS-KEY>` and which of its attachments/comments each script was built from — or "none linked"
+- **Steps left out**: any step dropped because the rows already held the requested value (e.g. "payment method already Postpay/Cash — billing only")
 - **Files**: each `migration/<folder>/<file>.sql` (+ any `_verify.sql`) written into `<repo_path>`
 - **Claude AI Review**: Risk Level + one-line summary (full block in PR)
 - **Heavy-Op (SLA §6)**: Yes/No
@@ -366,6 +412,7 @@ Print:
 - **Evidence (log-check tickets, Step 1b)**: each attached file, the integrity check result (SHA-256 vs DB), the masking result (values masked + grep clean), and the linked Bug if the cause is a code defect
 - **Production Approval Checklist (SOP §6)** — print all 10 items with current state. The skill can mark **#1 Jira / #2 committed / #5 Claude AI review** as done; the rest (#3 PR approved, #4 merged, #6–#10 **Staging execution + evidence**) are **human steps**.
 - **Reminder**: per SOP §2, the script **must be merged to master before any Production run**, and per SOP §6, **missing any checklist item ⇒ do not execute on Production**. Staging execution + CloudWatch evidence are done by the engineer, not this skill.
+- **After the run**: the `Done:` result goes on the working ticket **and on every source BTBS ticket**, because the request arrived there. Each one is a separate comment, previewed and confirmed before posting.
 
 ---
 
@@ -379,6 +426,8 @@ Print:
 - Do NOT mark the script "ready for Production" while any SOP §6 checklist item is incomplete
 - Do NOT bypass the Git process (commit → PR → approve → merge) — direct PROD execution is prohibited (SOP §2)
 - Do NOT cut the work branch from anything other than `origin/master` (never current HEAD / develop / staging); always fetch first (§11)
+- Do NOT create an ELS ticket only so a BTBS request has one — work on the BTBS ticket (Step 0a)
+- Do NOT change a shared setting (vendor payment condition, contract, rate plan) when the request can be met by changing only the rows in its file
 - Do NOT write `sqlReview` values that the Step 2 review did not produce, and do NOT open the PR before that review has run — the block is a record of the review, not a field to fill in
 - Do NOT post the answer to a log-check ticket without an attached log file or screenshot of the exported log (Step 1b)
 - Do NOT attach or paste a log, screenshot or SQL result that still shows a password, secret, key/token, `Authorization` value, card data or customer contact details — mask first, grep, then attach

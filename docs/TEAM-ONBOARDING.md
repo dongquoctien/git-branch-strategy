@@ -182,7 +182,7 @@ That covers **95% of daily work**. The other 13 commands are situational (releas
 | `/omh-reviewers` | When PR ready for review | Auto-assign Tech Lead + domain expert per §15 |
 | `/omh-delete-branch` | After PR merged | Verify merged (incl. squash), delete local + remote per §12 |
 | `/omh-clean-worktree` | After PR merged (if you used a worktree) | Remove merged worktrees (incl. squash), plus `-develop`/`-staging` copies whose ticket is on master (`--by-ticket`); deletes a remote branch only if you created it; prunes stale entries per §12 |
-| `/omh-voc-migration <JIRA-KEY>` | VOC / data-fix SQL to run on PROD | Pull SQL from ticket comments (or MCP-generate), do Claude AI SQL Review, scaffold into oh-api `migration/` with rollback, open PR to master with the SOP §6 checklist. Cites the SQL Validation SOP. Never executes SQL. |
+| `/omh-voc-migration <JIRA-KEY>...` | VOC / data-fix SQL to run on PROD (ELS or BTBS key; a BTBS request with no ELS ticket is worked on directly) | Pull SQL from ticket comments (or MCP-generate), do Claude AI SQL Review, scaffold into oh-api `migration/` with rollback, open PR to master with the SOP §6 checklist. Cites the SQL Validation SOP. Never executes SQL. |
 
 ### Throwaway-branch hygiene
 
