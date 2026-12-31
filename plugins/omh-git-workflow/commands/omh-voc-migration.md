@@ -24,7 +24,7 @@ This skill turns a VOC / data-fix request into a **reviewed, rollback-able SQL m
 
 ## Rules (from SOP SQL Validation §1–§6, + Git Strategy + SLA §6)
 
-- **Work on the ticket you were given (company rule, updated 2026-08-28)**: VOC work is **no longer** split into a separate Subtask — do **NOT** create one. Whatever key is passed is the working ticket, parent-level (Task, **VOC**, Bug, Story, Hotfix) or an older Subtask. On it, **backfill only the empty** schedule fields (Step 0): Start date = today; Due date + Stg release date = parent's Stg release date if there is a parent with one, else Medium (start + 1–2 days); Estimated duration in **days** (1 day = 8 h, so 1 h = 0.125). Never overwrite a value that is already set. Then post the **Rule 1 `My understanding:` comment** on the working ticket (Communication Guideline v0.2, 2026-10-08 — Jira blocks In Progress without it), and only then move the chain to **In Progress** — the working ticket (ELS transition **21**), the parent if the ticket is an older Subtask, and the original BTBS if cloned (transition **2**); skip any already started.
+- **Work on the ticket you were given (company rule, updated 2026-08-28)**: VOC work is **no longer** split into a separate Subtask — do **NOT** create one. Whatever key is passed is the working ticket, parent-level (Task, **VOC**, Bug, Story, Hotfix) or an older Subtask. On it, **backfill only the empty** schedule fields (Step 0): Start date = today; Due date + Stg release date = parent's Stg release date if there is a parent with one, else Medium (start + 1–2 days); Estimated duration in **days** (1 day = 8 h, so 1 h = 0.125). On a **BTBS** ticket the fields are Start date, Due date and labels instead (Step 0, item 2b). Never overwrite a value that is already set. Then post the **Rule 1 `My understanding:` comment** on the working ticket (Communication Guideline v0.2, 2026-10-08 — Jira blocks In Progress without it), and only then move the chain to **In Progress** — the working ticket (ELS transition **21**), the parent if the ticket is an older Subtask, and the original BTBS if cloned (transition **2**); skip any already started.
 - **Read the linked BTBS source ticket (Step 1)**: an ELS VOC is usually a summary and often has **no attachments** — the room/promotion/booking code spreadsheets and the requester's original wording live on the **BTBS** issue, linked via **`Blocks`** (outward `blocks`) or **`Cloners`** (outward `clones`). Never write SQL against codes from a file you have not opened.
 - **A VOC can start from BTBS (2026-12-30)**: Planning does not always open an ELS ticket. When given a BTBS key, use the ELS ticket that blocks it if there is one; if there is none, work on the BTBS ticket itself. **Do not create an ELS ticket just to have one** (Step 0a).
 - **The BTBS request defines the change**: script exactly what the requester asked on the BTBS ticket, from its attached file. "Issue billing" → billing only; "change payment method and issue billing" → both. An ELS description is a summary and may propose a different fix. ELS-5647 asked to move 6 vendor payment condition dates, while its three BTBS tickets only asked for billing. When the two differ, follow the BTBS request, confirm with the user if unsure, and say on the ELS ticket why its approach was not used.
@@ -74,7 +74,7 @@ then pick the **working ticket**: the one that carries the PR key, the start com
 
 When the working ticket is a **BTBS** ticket:
 
-- **Skip the schedule fields (Step 0, item 2).** BTBS has no Start / Stg release / Estimated duration fields. Say so in the report.
+- **Fill its Start date, Due date and labels (Step 0, item 2b).** BTBS has those two dates, but no Stg release date and no Estimated duration.
 - The start comment and the transitions go on the BTBS ticket: **IN PROGRESS = 2**, and later **Done = 41**.
 - Name everything after it. Branch `BTBS-1908-voc-<desc>`, folder `YYYYMMDD-BTBS-1908-<desc>`, progress file `btbs-1908.json`, PR title `VOC(BTBS-1908): …`.
 - `/omh-open-pr` reads the key from the branch name, so a BTBS key works there unchanged.
@@ -90,7 +90,7 @@ older Subtask created back when the subtask rule applied. Either way, work on it
 > pause the Jira-side work and resume it once reconnected — do NOT proceed to write SQL / open the
 > PR and silently leave the ticket unprepared.
 
-1. **Fetch the ticket** — `jira_get_issue(jira_key, fields="issuetype,summary,assignee,duedate,customfield_10015,customfield_10178,customfield_10179,status")`.
+1. **Fetch the ticket** — `jira_get_issue(jira_key, fields="issuetype,summary,assignee,duedate,customfield_10015,customfield_10178,customfield_10179,labels,status")`.
    No branching on `issuetype.subtask` any more: the key you were given is the one you work on.
 
 2. **Backfill the schedule fields — ONLY the ones that are still empty.** Never overwrite a value
@@ -116,8 +116,30 @@ older Subtask created back when the subtask rule applied. Either way, work on it
 
    If all four are already filled, skip the write entirely and say so in the report.
 
-3. **Confirm before writing** (outward write) via AskUserQuestion — preview which fields are empty
-   and the value each will get. Skip the prompt only if the user explicitly asked to auto-fill.
+2b. **On every BTBS ticket in the chain, fill Start date, Due date and labels (2026-12-31).** Ops
+   fills these on every BTBS ticket they work (BTBS-1887, BTBS-1873). A BTBS ticket without them
+   shows up as incomplete; on BTBS-1914 they had to be set by hand after the run. This covers the
+   BTBS working ticket (Step 0a) and every source BTBS that item 5 moves to In Progress.
+   - **Start date** = `customfield_10015` (same id as on ELS) → **today**.
+   - **Due date** = `duedate` → the day the result is expected. That is **today** for a data fix
+     that runs today (BTBS-1914: Start = Due = 2026-12-31). Use the next working day when the run
+     waits for a merge or for the next day. Never a weekend.
+   - BTBS has **no** Stg release date and **no** Estimated duration. Do not send `customfield_10178`
+     or `customfield_10179` to a BTBS ticket.
+   - **Labels**: add `voc` plus one type label. Use `changedata` for a data change by script (the
+     usual case here) and `investigation` for a log or history check answered under Step 1b. If
+     the ticket already has a type label (`unsoldrooms`, `updateinfo`, `cancel_booking`, `export`,
+     `inquiry`, …), keep it and only add `voc` when it is missing. Never remove a label. Labels
+     are lowercase, with `_` for spaces.
+
+   As in item 2, write only the dates that are empty. `labels` replaces the whole list, so send
+   the labels already on the ticket plus the new ones. Example (BTBS-1914, ticket had none):
+   `fields = {"customfield_10015":"2026-12-31", "duedate":"2026-12-31",
+              "labels":["changedata","voc"]}`.
+
+3. **Confirm before writing** (outward write) via AskUserQuestion — preview which fields are empty,
+   the value each will get, and the labels to add. Skip the prompt only if the user explicitly
+   asked to auto-fill.
 
 4. **Post the Rule 1 `My understanding:` comment FIRST — Jira blocks In Progress without it.**
    Communication Guideline v0.2 (CTO, 2026-10-08) and `tom-jira-ticket-rules` §11. On the
@@ -399,7 +421,7 @@ AskUserQuestion:
 
 Print:
 - **Working ticket**: `<key>` — `<summary>`, and how Step 0a chose it (ELS given / ELS blocking the BTBS ticket(s) / BTBS with no ELS)
-- **Schedule fields**: which of Start date / Due date / Stg release date / Estimated duration were empty and got filled this run — or "already set, unchanged", or "skipped — BTBS has no schedule fields"
+- **Schedule fields**: which of Start date / Due date / Stg release date / Estimated duration were empty and got filled this run — or "already set, unchanged"; for each BTBS ticket, the Start date, Due date and labels set (item 2b)
 - **Status**: which tickets were transitioned to In Progress (working ticket / parent / original BTBS), or "already started"
 - **Rule 1 comment**: posted on `<jira_key>` (comment id), or "already present" — this is what unblocks In Progress
 - **Source BTBS**: every `<BTBS-KEY>` and which of its attachments/comments each script was built from — or "none linked"
